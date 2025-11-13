@@ -1,85 +1,78 @@
-# app.py
 import gradio as gr
 from transformers import pipeline
 
-# -----------------------------
-# Step 1: Load the LLM
-# -----------------------------
+# ---------------------------
+# Step 1: Load a small public LLM
+# ---------------------------
 chat_model = pipeline(
     "text-generation",
-    model="microsoft/phi-2",
-    device=-1  # CPU (-1), change to 0 for GPU if available
+    model="microsoft/phi-2-small",
+    device=-1  # set to 0 if you have GPU, -1 for CPU
 )
 
-# -----------------------------
-# Step 2: Define the chat_api function
-# -----------------------------
+# ---------------------------
+# Step 2: Define chat_api(messages)
+# ---------------------------
 def chat_api(messages):
     """
-    messages: List[Dict] with 'role' and 'content', e.g.,
-    [
-        {"role": "system", "content": "You are a helpful assistant."},
-        {"role": "user", "content": "Hello!"}
-    ]
-    Returns:
-        Dict with the model's response: {"response": "..."}
+    messages: list of dicts like [{"role": "system/user/assistant", "content": "text"}]
+    returns: dict in OpenAI chat completion style
     """
-    # Concatenate messages into a single prompt
+    # Combine messages into a single prompt
     prompt = ""
     for msg in messages:
-        role = msg.get("role", "user")
-        content = msg.get("content", "")
-        prompt += f"{role}: {content}\n"
-    prompt += "assistant:"
+        if msg["role"] == "system":
+            prompt += f"System: {msg['content']}\n"
+        elif msg["role"] == "user":
+            prompt += f"User: {msg['content']}\n"
+        elif msg["role"] == "assistant":
+            prompt += f"Assistant: {msg['content']}\n"
 
-    # Generate response from model
-    output = chat_model(prompt, max_length=512, do_sample=True, temperature=0.7)
+    # Generate response
+    output = chat_model(prompt, max_new_tokens=200, do_sample=True, temperature=0.7)
+    text_response = output[0]["generated_text"][len(prompt):].strip()  # remove prompt
 
-    # Extract the generated text
-    generated_text = output[0]["generated_text"]
+    return {
+        "id": "chatcmpl-123",
+        "object": "chat.completion",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": text_response},
+                "finish_reason": "stop"
+            }
+        ]
+    }
 
-    # Remove the prompt from the generated text
-    response = generated_text[len(prompt):].strip()
-
-    return {"response": response}
-
-# -----------------------------
-# Step 3: Define Gradio multi-turn chat function
-# -----------------------------
-def gradio_chat(user_message, history):
+# ---------------------------
+# Step 3: Define Gradio ChatInterface function
+# ---------------------------
+def gradio_chat(user_input, history=[]):
     """
-    user_message: str input from user
-    history: list of (user, bot) tuples representing previous turns
+    user_input: str from Gradio chat box
+    history: list of message dicts
+    Returns: assistant reply and updated history
     """
-    # Build messages list for chat_api
-    messages = [{"role": "system", "content": "You are a helpful assistant."}]
-    for user_turn, bot_turn in history:
-        messages.append({"role": "user", "content": user_turn})
-        messages.append({"role": "assistant", "content": bot_turn})
-    messages.append({"role": "user", "content": user_message})
+    # Add user message
+    history.append({"role": "user", "content": user_input})
 
-    # Get AI response
-    result = chat_api(messages)
-    bot_reply = result["response"]
+    # Call our chat_api function
+    response = chat_api(history)
+    reply = response["choices"][0]["message"]["content"]
 
-    # Update history
-    history.append((user_message, bot_reply))
-    return history, history
+    # Add assistant message to history
+    history.append({"role": "assistant", "content": reply})
 
-# -----------------------------
-# Step 4: Create Gradio interface
-# -----------------------------
-with gr.Blocks() as demo:
-    gr.Markdown("## 💬 Chat with the small LLM (microsoft/phi-2)")
-    chatbot = gr.Chatbot()
-    msg = gr.Textbox(label="Your message")
-    clear = gr.Button("Clear")
+    return reply, history
 
-    msg.submit(gradio_chat, [msg, chatbot], [chatbot, chatbot])
-    clear.click(lambda: [], None, chatbot)
+# ---------------------------
+# Step 4: Launch Gradio ChatInterface
+# ---------------------------
+demo = gr.ChatInterface(
+    fn=gradio_chat,
+    title="Phi-2 Small Chat",
+    description="A small chat model using microsoft/phi-2-small via transformers pipeline."
+)
 
-# -----------------------------
-# Step 5: Launch app
-# -----------------------------
 if __name__ == "__main__":
     demo.launch()
