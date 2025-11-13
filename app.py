@@ -47,11 +47,15 @@ def chat_api(messages):
     }
 
 
-# Example usage (for testing locally)
+# --- Simple test call to verify the model works ---
 if __name__ == "__main__":
-    msgs = [
+    test_messages = [
         {"role": "system", "content": "You are a helpful assistant."},
-        {"role": "user", "content": "Write a short poem about the ocean."}
+        {"role": "user", "content": "Hello, who are you?"}
     ]
-    response = chat_api(msgs)
+
+    print("Running test inference...")
+    response = chat_api(test_messages)
+    print("\n=== Model Output ===")
     print(response["choices"][0]["message"]["content"])
+
