@@ -1,7 +1,7 @@
 from transformers import pipeline
 import gradio as gr
 
-MODEL_NAME = "google/flan-t5-small"
+MODEL_NAME = "google/flan-t5-base"
 generator = pipeline("text2text-generation", model=MODEL_NAME)
 
 print("LLM loaded!")
