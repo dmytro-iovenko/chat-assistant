@@ -7,7 +7,16 @@ from transformers import pipeline
 llm_pipeline = pipeline("text-generation", model="microsoft/phi-2", device=-1)
 
 # ---------------------------
-# 2. Define chat_api(messages)
+# 2. System prompt (math tutor)
+# ---------------------------
+SYSTEM_PROMPT = (
+    "You are a helpful and patient math tutor. "
+    "Explain math problems step by step in simple language, "
+    "and guide the user to understand concepts rather than just giving answers."
+)
+
+# ---------------------------
+# 3. chat_api(messages) function
 # ---------------------------
 def chat_api(messages):
     prompt = ""
@@ -23,7 +32,7 @@ def chat_api(messages):
     
     output = llm_pipeline(prompt, max_new_tokens=256, do_sample=True, temperature=0.7)
     response_text = output[0]["generated_text"][len(prompt):].strip()
-
+    
     return {
         "id": "chatcmpl-1",
         "object": "chat.completion",
@@ -37,53 +46,38 @@ def chat_api(messages):
     }
 
 # ---------------------------
-# 3. System prompt for math tutor
+# 4. Adapter function for ChatInterface
 # ---------------------------
-SYSTEM_PROMPT = (
-    "You are a helpful and patient math tutor. "
-    "Explain math problems step by step in simple language, "
-    "and guide the user to understand concepts rather than just giving answers."
-)
-
-# ---------------------------
-# 4. Gradio chat function
-# ---------------------------
-def gradio_chat(user_input, chat_history):
-    # Build message list for API
+# Gradio ChatInterface expects: fn(user_message, history) -> reply, history
+def chat_interface_fn(user_message, history):
+    """
+    user_message: str, latest message from user
+    history: list of tuples [(user, assistant), ...]
+    """
+    # Build messages list for chat_api
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-    for u, a in chat_history:
+    for u, a in history:
         messages.append({"role": "user", "content": u})
         messages.append({"role": "assistant", "content": a})
     
-    # Append current user input
-    messages.append({"role": "user", "content": user_input})
+    messages.append({"role": "user", "content": user_message})
     
     # Get AI response
     result = chat_api(messages)
     reply = result["choices"][0]["message"]["content"]
     
-    # Update chat history
-    chat_history.append((user_input, reply))
+    # Update history
+    history.append((user_message, reply))
     
-    # Return chat history AND clear input box
-    return chat_history, chat_history, ""
+    return reply, history
 
 # ---------------------------
-# 5. Gradio UI
+# 5. Launch Gradio ChatInterface
 # ---------------------------
-with gr.Blocks() as demo:
-    gr.Markdown("## Math Tutor Chat with `microsoft/phi-2` (CPU)")
-
-    chatbot = gr.Chatbot()
-    msg = gr.Textbox(label="Your question", placeholder="Ask a math question...")
-    clear = gr.Button("Clear Chat")
-
-    # Event handling
-    msg.submit(
-        gradio_chat,
-        inputs=[msg, chatbot],
-        outputs=[chatbot, chatbot, msg]  # include msg to clear input
-    )
-    clear.click(lambda: [], None, chatbot)
+demo = gr.ChatInterface(
+    fn=chat_interface_fn,
+    title="Math Tutor Chat",
+    description="Chat with a patient math tutor powered by microsoft/phi-2 (CPU)."
+)
 
 demo.launch()
