@@ -2,7 +2,7 @@ from transformers import pipeline
 
 # --- Load a small instruction-tuned model ---
 # You can replace with another instruct model if desired
-MODEL_NAME = "mistralai/Mistral-7B-Instruct"  # example
+MODEL_NAME = "distilgpt2"  # example
 # For CPU environments, you may use 'device_map="auto"' or comment it out if not supported
 generator = pipeline(
     "text-generation",
