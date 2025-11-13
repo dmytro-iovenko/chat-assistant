@@ -1,7 +1,7 @@
 from transformers import pipeline
 import gradio as gr
 
-MODEL_NAME = "distilgpt2"  # small, public, CPU-friendly
+MODEL_NAME = "google/flan-t5-small"  # small, public, CPU-friendly
 
 # Load model normally for CPU
 generator = pipeline("text-generation", model=MODEL_NAME)
