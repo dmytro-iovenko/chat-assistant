@@ -3,7 +3,7 @@ title: Chat Assistant
 emoji: 👁
 colorFrom: blue
 colorTo: indigo
-sdk: other
+sdk: docker
 sdk_version: 5.49.1
 app_file: app.py
 pinned: false
