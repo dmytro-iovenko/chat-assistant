@@ -1,58 +1,49 @@
-from transformers import pipeline
 import gradio as gr
+from transformers import AutoModelForCausalLM, AutoTokenizer
+import torch
 
-# Use TinyLlama chat model (decoder-only)
-MODEL_NAME = "microsoft/phi-2"
-generator = pipeline("text-generation", model=MODEL_NAME)
-print("LLM loaded!")
+# Load the model and tokenizer
+model_name = "microsoft/phi-2"  # public free LLM
+tokenizer = AutoTokenizer.from_pretrained(model_name)
+model = AutoModelForCausalLM.from_pretrained(model_name)
 
-# --- Chat API ---
+# Function to mimic OpenAI-style chat API
 def chat_api(messages):
     """
-    messages: list of dicts like [{"role": "user", "content": "Hello"}]
-    returns: dict with OpenAI-style {"choices": [{"message": {"content": ...}}]}
+    messages: list of {"role": "system/user/assistant", "content": str}
+    returns: dict with 'reply' key
     """
-
-    # Build a conversational prompt for a causal LM
+    # Concatenate all messages into a single string prompt
     prompt = ""
-    for m in messages:
-        prompt += f"{m['role']}: {m['content']}\n"
-    prompt += "assistant:"
+    for msg in messages:
+        role = msg.get("role", "user")
+        content = msg.get("content", "")
+        if role == "system":
+            prompt += f"[SYSTEM]: {content}\n"
+        elif role == "user":
+            prompt += f"[USER]: {content}\n"
+        elif role == "assistant":
+            prompt += f"[ASSISTANT]: {content}\n"
 
-    outputs = generator(
-        prompt,
-        max_new_tokens=256,
-        temperature=0.7,
-        top_p=0.9,
-        repetition_penalty=1.1,
-        do_sample=True,
-        pad_token_id=generator.tokenizer.eos_token_id,
-    )
+    # Encode and generate output
+    inputs = tokenizer(prompt, return_tensors="pt")
+    outputs = model.generate(**inputs, max_new_tokens=200)
+    reply = tokenizer.decode(outputs[0], skip_special_tokens=True)
 
-    # Extract only the new assistant text after the last "assistant:"
-    full_text = outputs[0]["generated_text"]
-    reply = full_text.split("assistant:")[-1].strip()
+    # Extract only the assistant's last reply
+    if "[ASSISTANT]:" in reply:
+        reply = reply.split("[ASSISTANT]:")[-1].strip()
 
-    return {"choices": [{"message": {"role": "assistant", "content": reply}}]}
+    return {"reply": reply}
 
+# Gradio interface
+def gradio_chat(user_message, history=[]):
+    history.append({"role": "user", "content": user_message})
+    response = chat_api(history)
+    history.append({"role": "assistant", "content": response["reply"]})
+    return response["reply"], history
 
-# --- Gradio chat wrapper ---
-def respond(message, history):
-    messages = [{"role": "system", "content": "You are a helpful assistant."}]
-    for user, bot in history:
-        messages.append({"role": "user", "content": user})
-        messages.append({"role": "assistant", "content": bot})
-    messages.append({"role": "user", "content": message})
-
-    response = chat_api(messages)
-    return response["choices"][0]["message"]["content"]
-
-
-chat_ui = gr.ChatInterface(
-    fn=respond,
-    title="TinyLlama Chatbot",
-    description="A small, instruction-tuned conversational model running on CPU.",
-)
+demo = gr.ChatInterface(gradio_chat)
 
 if __name__ == "__main__":
-    chat_ui.launch()
+    demo.launch()
