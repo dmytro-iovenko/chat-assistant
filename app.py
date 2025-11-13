@@ -18,11 +18,10 @@ SYSTEM_PROMPT = (
 )
 
 # ---------------------------
-# 3. chat_api(messages) function
+# 3. chat_api(messages)
 # ---------------------------
 def chat_api(messages):
     """Simulate an OpenAI-style /v1/chat/completions call."""
-    # Concatenate messages into a single prompt
     prompt = ""
     for msg in messages:
         role = msg.get("role", "")
@@ -34,68 +33,55 @@ def chat_api(messages):
         elif role == "assistant":
             prompt += f"Assistant: {content}\n"
 
-    # Generate model output (shorter + deterministic = faster on CPU)
+    # Short, deterministic generation = faster on CPU
     output = llm_pipeline(
         prompt,
         max_new_tokens=80,
-        do_sample=False,  # greedy decoding for speed
+        do_sample=False,
         top_p=None,
         repetition_penalty=1.1,
         pad_token_id=llm_pipeline.tokenizer.eos_token_id,
     )
 
     response_text = output[0]["generated_text"][len(prompt):].strip()
-
     return {
-        "id": "chatcmpl-1",
-        "object": "chat.completion",
         "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": response_text},
-                "finish_reason": "stop",
-            }
-        ],
+            {"message": {"role": "assistant", "content": response_text}}
+        ]
     }
 
 # ---------------------------
-# 4. Adapter function for ChatInterface (Gradio >= 4.x)
+# 4. Adapter for ChatInterface (Gradio ≥4.x)
 # ---------------------------
 def chat_interface_fn(user_message, history):
     """
     user_message: str (latest user input)
     history: list of dicts [{"role": "user"/"assistant", "content": "..."}]
-    returns: (assistant_message_dict, updated_history)
+    returns: dict {"role": "assistant", "content": "..."}
     """
     if history is None:
         history = []
 
-    # Build messages list for chat_api
+    # Compose message history
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend(history)
     messages.append({"role": "user", "content": user_message})
 
-    # Generate reply
+    # Generate assistant reply
     result = chat_api(messages)
     reply = result["choices"][0]["message"]["content"]
 
-    # Update conversation history
-    history.append({"role": "user", "content": user_message})
-    history.append({"role": "assistant", "content": reply})
-
-    return {"role": "assistant", "content": reply}, history
+    # ✅ Return only the assistant message dict
+    return {"role": "assistant", "content": reply}
 
 # ---------------------------
-# 5. Launch Gradio ChatInterface
+# 5. Launch ChatInterface
 # ---------------------------
 demo = gr.ChatInterface(
     fn=chat_interface_fn,
     title="🧮 Math Tutor Chat",
-    description=(
-        "Chat with a patient math tutor powered by "
-        "`microsoft/phi-2` running on free CPU."
-    ),
-    type="messages",  # ✅ use new message format (dicts, not tuples)
+    description="Chat with a patient math tutor powered by microsoft/phi-2 (CPU).",
+    type="messages",  # new format, no tuples
 )
 
 if __name__ == "__main__":
