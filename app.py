@@ -1,9 +1,8 @@
 from transformers import pipeline
+import gradio as gr
 
 # --- Load a small instruction-tuned model ---
-# You can replace with another instruct model if desired
-MODEL_NAME = "distilgpt2"  # example
-# For CPU environments, you may use 'device_map="auto"' or comment it out if not supported
+MODEL_NAME = "distilgpt2"  # small, public, CPU-friendly
 generator = pipeline(
     "text-generation",
     model=MODEL_NAME,
@@ -19,13 +18,11 @@ def chat_api(messages):
     messages: list of dicts like [{"role": "user", "content": "Hello"}]
     returns: dict with OpenAI-style {"choices": [{"message": {"content": ...}}]}
     """
-    # Construct a simple chat-style prompt
     prompt = ""
     for m in messages:
         prompt += f"{m['role']}: {m['content']}\n"
     prompt += "assistant:"
 
-    # Generate model output
     outputs = generator(
         prompt,
         max_new_tokens=256,
@@ -34,28 +31,36 @@ def chat_api(messages):
     )
     reply = outputs[0]["generated_text"].split("assistant:")[-1].strip()
 
-    # Return OpenAI-style response
     return {
         "choices": [
-            {
-                "message": {
-                    "role": "assistant",
-                    "content": reply
-                }
-            }
+            {"message": {"role": "assistant", "content": reply}}
         ]
     }
 
+# --- Gradio ChatInterface wrapper ---
+def respond(message, history):
+    """
+    Gradio passes:
+      - message: the user's latest input
+      - history: a list of [user, assistant] message pairs
+    We'll rebuild an OpenAI-style message list and call chat_api().
+    """
+    messages = [{"role": "system", "content": "You are a helpful assistant."}]
+    for user, bot in history:
+        messages.append({"role": "user", "content": user})
+        messages.append({"role": "assistant", "content": bot})
+    messages.append({"role": "user", "content": message})
 
-# --- Simple test call to verify the model works ---
+    response = chat_api(messages)
+    reply = response["choices"][0]["message"]["content"]
+    return reply
+
+# --- Launch Gradio ChatInterface ---
+chat_ui = gr.ChatInterface(
+    fn=respond,
+    title="Tiny Chatbot (DistilGPT2)",
+    description="A minimal multi-turn chat demo powered by Hugging Face Transformers."
+)
+
 if __name__ == "__main__":
-    test_messages = [
-        {"role": "system", "content": "You are a helpful assistant."},
-        {"role": "user", "content": "Hello, who are you?"}
-    ]
-
-    print("Running test inference...")
-    response = chat_api(test_messages)
-    print("\n=== Model Output ===")
-    print(response["choices"][0]["message"]["content"])
-
+    chat_ui.launch()
