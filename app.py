@@ -3,15 +3,25 @@ import gradio as gr
 
 MODEL_NAME = "google/flan-t5-small"  # small, public, CPU-friendly
 
-# Load model normally for CPU
-generator = pipeline("text-generation", model=MODEL_NAME)
+# Use text2text-generation for Flan models
+generator = pipeline("text2text-generation", model=MODEL_NAME)
 
 print("LLM loaded!")
 
 def chat_api(messages):
-    prompt = "".join(f"{m['role']}: {m['content']}\n" for m in messages) + "assistant:"
-    outputs = generator(prompt, max_new_tokens=256, temperature=0.7, do_sample=True)
-    reply = outputs[0]["generated_text"].split("assistant:")[-1].strip()
+    """
+    Build a conversational-style prompt and get a response
+    using a seq2seq (instruction) model like Flan-T5.
+    """
+    # Combine messages into a single instruction
+    prompt = ""
+    for m in messages:
+        prompt += f"{m['role']}: {m['content']}\n"
+    prompt += "assistant:"
+
+    outputs = generator(prompt, max_new_tokens=128, temperature=0.7)
+    reply = outputs[0]["generated_text"].strip()
+
     return {"choices": [{"message": {"role": "assistant", "content": reply}}]}
 
 def respond(message, history):
@@ -26,8 +36,8 @@ def respond(message, history):
 
 chat_ui = gr.ChatInterface(
     fn=respond,
-    title="Tiny Chatbot (DistilGPT2)",
-    description="A minimal multi-turn chat demo powered by Hugging Face Transformers."
+    title="Flan-T5 Small Chat",
+    description="Lightweight instruction-tuned model that can follow commands and answer questions."
 )
 
 if __name__ == "__main__":
