@@ -1,31 +1,43 @@
 from transformers import pipeline
 import gradio as gr
 
-MODEL_NAME = "google/flan-t5-base"
-generator = pipeline("text2text-generation", model=MODEL_NAME)
-
+# Use TinyLlama chat model (decoder-only)
+MODEL_NAME = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
+generator = pipeline("text-generation", model=MODEL_NAME)
 print("LLM loaded!")
 
+# --- Chat API ---
 def chat_api(messages):
     """
-    Build an instruction-style prompt and return a model response.
-    Works with Flan-T5 and other seq2seq instruct models.
+    messages: list of dicts like [{"role": "user", "content": "Hello"}]
+    returns: dict with OpenAI-style {"choices": [{"message": {"content": ...}}]}
     """
-    # Use only the last user message as the instruction
-    # plus a system reminder to stay helpful
-    system_prompt = "You are a helpful, concise assistant."
-    user_prompt = messages[-1]["content"]
 
-    prompt = f"{system_prompt}\n\nQuestion: {user_prompt}\nAnswer:"
+    # Build a conversational prompt for a causal LM
+    prompt = ""
+    for m in messages:
+        prompt += f"{m['role']}: {m['content']}\n"
+    prompt += "assistant:"
 
-    outputs = generator(prompt, max_new_tokens=128, temperature=0.7)
-    reply = outputs[0]["generated_text"].strip()
+    outputs = generator(
+        prompt,
+        max_new_tokens=256,
+        temperature=0.7,
+        top_p=0.9,
+        repetition_penalty=1.1,
+        do_sample=True,
+        pad_token_id=generator.tokenizer.eos_token_id,
+    )
+
+    # Extract only the new assistant text after the last "assistant:"
+    full_text = outputs[0]["generated_text"]
+    reply = full_text.split("assistant:")[-1].strip()
 
     return {"choices": [{"message": {"role": "assistant", "content": reply}}]}
 
 
+# --- Gradio chat wrapper ---
 def respond(message, history):
-    # Convert chat history to OpenAI-style message list
     messages = [{"role": "system", "content": "You are a helpful assistant."}]
     for user, bot in history:
         messages.append({"role": "user", "content": user})
@@ -38,8 +50,8 @@ def respond(message, history):
 
 chat_ui = gr.ChatInterface(
     fn=respond,
-    title="Flan-T5 Small Assistant",
-    description="Lightweight instruction-tuned model that can answer questions and follow simple instructions.",
+    title="TinyLlama Chatbot",
+    description="A small, instruction-tuned conversational model running on CPU.",
 )
 
 if __name__ == "__main__":
