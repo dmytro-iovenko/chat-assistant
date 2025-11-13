@@ -2,7 +2,7 @@ from transformers import pipeline
 import gradio as gr
 
 # Use TinyLlama chat model (decoder-only)
-MODEL_NAME = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
+MODEL_NAME = "microsoft/phi-2"
 generator = pipeline("text-generation", model=MODEL_NAME)
 print("LLM loaded!")
 
