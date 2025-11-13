@@ -1,49 +1,50 @@
-import gradio as gr
-from transformers import AutoModelForCausalLM, AutoTokenizer
-import torch
+from transformers import pipeline
 
-# Load the model and tokenizer
-model_name = "microsoft/phi-2"  # public free LLM
-tokenizer = AutoTokenizer.from_pretrained(model_name)
-model = AutoModelForCausalLM.from_pretrained(model_name)
+# Step 1: Load a small public LLM using the pipeline API
+# We'll use text-generation as the pipeline for chat
+chat_model = pipeline(
+    "text-generation",
+    model="microsoft/phi-2",
+    device=-1  # CPU; change to 0 for GPU if available
+)
 
-# Function to mimic OpenAI-style chat API
+# Step 2: Define the chat_api function
 def chat_api(messages):
     """
-    messages: list of {"role": "system/user/assistant", "content": str}
-    returns: dict with 'reply' key
+    messages: List[Dict] with 'role' and 'content', e.g.,
+    [
+        {"role": "system", "content": "You are a helpful assistant."},
+        {"role": "user", "content": "Hello!"}
+    ]
+    Returns:
+        Dict with the model's response: {"response": "..."}
     """
-    # Concatenate all messages into a single string prompt
+    # Concatenate messages into a single prompt
     prompt = ""
     for msg in messages:
         role = msg.get("role", "user")
         content = msg.get("content", "")
-        if role == "system":
-            prompt += f"[SYSTEM]: {content}\n"
-        elif role == "user":
-            prompt += f"[USER]: {content}\n"
-        elif role == "assistant":
-            prompt += f"[ASSISTANT]: {content}\n"
+        prompt += f"{role}: {content}\n"
+    prompt += "assistant:"
 
-    # Encode and generate output
-    inputs = tokenizer(prompt, return_tensors="pt")
-    outputs = model.generate(**inputs, max_new_tokens=200)
-    reply = tokenizer.decode(outputs[0], skip_special_tokens=True)
+    # Generate response from model
+    output = chat_model(prompt, max_length=512, do_sample=True, temperature=0.7)
 
-    # Extract only the assistant's last reply
-    if "[ASSISTANT]:" in reply:
-        reply = reply.split("[ASSISTANT]:")[-1].strip()
+    # Extract the generated text
+    # pipeline returns a list of dicts: [{"generated_text": "..."}]
+    generated_text = output[0]["generated_text"]
 
-    return {"reply": reply}
+    # Optionally remove the prompt from the generated text
+    response = generated_text[len(prompt):].strip()
 
-# Gradio interface
-def gradio_chat(user_message, history=[]):
-    history.append({"role": "user", "content": user_message})
-    response = chat_api(history)
-    history.append({"role": "assistant", "content": response["reply"]})
-    return response["reply"], history
+    return {"response": response}
 
-demo = gr.ChatInterface(gradio_chat)
 
+# Example usage
 if __name__ == "__main__":
-    demo.launch()
+    messages = [
+        {"role": "system", "content": "You are a helpful assistant."},
+        {"role": "user", "content": "Hello! How are you?"}
+    ]
+    result = chat_api(messages)
+    print(result)
