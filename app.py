@@ -1,73 +1,57 @@
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-from transformers import AutoTokenizer, AutoModelForCausalLM
-import torch
-import uvicorn
-import time
-import os
+from transformers import pipeline
 
-app = FastAPI(title="Mini OpenAI-Compatible Chat API")
+# --- Load a small instruction-tuned model ---
+# You can replace with another instruct model if desired
+MODEL_NAME = "mistralai/Mistral-7B-Instruct"  # example
+# For CPU environments, you may use 'device_map="auto"' or comment it out if not supported
+generator = pipeline(
+    "text-generation",
+    model=MODEL_NAME,
+    torch_dtype="auto",
+    device_map="auto"
+)
 
-# --- Load model ---
-MODEL_NAME = os.getenv("MODEL_NAME", "distilgpt2")
-tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-model = AutoModelForCausalLM.from_pretrained(MODEL_NAME)
+print("LLM loaded!")
 
-# --- Request / Response Schemas ---
-class ChatMessage(BaseModel):
-    role: str
-    content: str
-
-class ChatRequest(BaseModel):
-    model: str
-    messages: list[ChatMessage]
-    max_tokens: int | None = 100
-    temperature: float | None = 0.7
-
-@app.post("/v1/chat/completions")
-async def chat_completions(req: ChatRequest):
-    """Mimic OpenAI's /v1/chat/completions endpoint."""
-    # Concatenate all messages
+# --- Chat API function ---
+def chat_api(messages):
+    """
+    messages: list of dicts like [{"role": "user", "content": "Hello"}]
+    returns: dict with OpenAI-style {"choices": [{"message": {"content": ...}}]}
+    """
+    # Construct a simple chat-style prompt
     prompt = ""
-    for m in req.messages:
+    for m in messages:
         prompt += f"{m['role']}: {m['content']}\n"
     prompt += "assistant:"
 
-    # Generate
-    inputs = tokenizer(prompt, return_tensors="pt")
-    output_ids = model.generate(
-        **inputs,
-        max_new_tokens=req.max_tokens,
-        temperature=req.temperature,
-        pad_token_id=tokenizer.eos_token_id
+    # Generate model output
+    outputs = generator(
+        prompt,
+        max_new_tokens=256,
+        temperature=0.7,
+        do_sample=True
     )
-    response_text = tokenizer.decode(output_ids[0], skip_special_tokens=True)
-    # Extract only the assistant's reply
-    reply = response_text.split("assistant:")[-1].strip()
+    reply = outputs[0]["generated_text"].split("assistant:")[-1].strip()
 
-    # --- Format like OpenAI ---
-    now = int(time.time())
-    return JSONResponse({
-        "id": f"chatcmpl-{int(now)}",
-        "object": "chat.completion",
-        "created": now,
-        "model": req.model,
-        "choices": [{
-            "index": 0,
-            "message": {"role": "assistant", "content": reply},
-            "finish_reason": "stop"
-        }],
-        "usage": {
-            "prompt_tokens": len(inputs["input_ids"][0]),
-            "completion_tokens": len(output_ids[0]) - len(inputs["input_ids"][0]),
-            "total_tokens": len(output_ids[0])
-        }
-    })
+    # Return OpenAI-style response
+    return {
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": reply
+                }
+            }
+        ]
+    }
 
-@app.get("/")
-async def root():
-    return {"message": "Hello from your FastAPI Space!"}
 
+# Example usage (for testing locally)
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=7860)
+    msgs = [
+        {"role": "system", "content": "You are a helpful assistant."},
+        {"role": "user", "content": "Write a short poem about the ocean."}
+    ]
+    response = chat_api(msgs)
+    print(response["choices"][0]["message"]["content"])
