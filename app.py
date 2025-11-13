@@ -10,7 +10,6 @@ llm_pipeline = pipeline("text-generation", model="microsoft/phi-2", device=-1)
 # 2. Define chat_api(messages)
 # ---------------------------
 def chat_api(messages):
-    # Concatenate messages into a single prompt
     prompt = ""
     for msg in messages:
         role = msg.get("role", "")
@@ -22,11 +21,9 @@ def chat_api(messages):
         elif role == "assistant":
             prompt += f"Assistant: {content}\n"
     
-    # Generate response using the pipeline
     output = llm_pipeline(prompt, max_new_tokens=256, do_sample=True, temperature=0.7)
-    response_text = output[0]["generated_text"][len(prompt):].strip()  # Remove prompt from generated text
+    response_text = output[0]["generated_text"][len(prompt):].strip()
 
-    # Return dictionary in OpenAI style
     return {
         "id": "chatcmpl-1",
         "object": "chat.completion",
@@ -40,7 +37,7 @@ def chat_api(messages):
     }
 
 # ---------------------------
-# 3. Define Gradio chat function for multi-turn conversation
+# 3. System prompt for math tutor
 # ---------------------------
 SYSTEM_PROMPT = (
     "You are a helpful and patient math tutor. "
@@ -48,11 +45,10 @@ SYSTEM_PROMPT = (
     "and guide the user to understand concepts rather than just giving answers."
 )
 
+# ---------------------------
+# 4. Gradio chat function
+# ---------------------------
 def gradio_chat(user_input, chat_history):
-    """
-    user_input: str, text typed by the user
-    chat_history: list of tuples [(user, assistant), ...] for Gradio display
-    """
     # Build message list for API
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for u, a in chat_history:
@@ -69,10 +65,11 @@ def gradio_chat(user_input, chat_history):
     # Update chat history
     chat_history.append((user_input, reply))
     
-    return chat_history, chat_history
+    # Return chat history AND clear input box
+    return chat_history, chat_history, ""
 
 # ---------------------------
-# 4. Gradio UI
+# 5. Gradio UI
 # ---------------------------
 with gr.Blocks() as demo:
     gr.Markdown("## Math Tutor Chat with `microsoft/phi-2` (CPU)")
@@ -82,7 +79,11 @@ with gr.Blocks() as demo:
     clear = gr.Button("Clear Chat")
 
     # Event handling
-    msg.submit(gradio_chat, inputs=[msg, chatbot], outputs=[chatbot, chatbot])
+    msg.submit(
+        gradio_chat,
+        inputs=[msg, chatbot],
+        outputs=[chatbot, chatbot, msg]  # include msg to clear input
+    )
     clear.click(lambda: [], None, chatbot)
 
 demo.launch()
