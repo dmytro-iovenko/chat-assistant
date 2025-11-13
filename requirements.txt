@@ -1,1 +1,4 @@
-gradio
+gradiofastapi
+uvicorn
+transformers
+torch
