@@ -2,7 +2,7 @@ import gradio as gr
 from transformers import pipeline
 
 # ---------------------------
-# 1. Load the LLM pipeline on CPU
+# 1. Load the LLM pipeline on CPU.
 # ---------------------------
 MODEL_NAME = "microsoft/phi-2"  # public, free, open
 llm_pipeline = pipeline("text-generation", model=MODEL_NAME, device=-1)
