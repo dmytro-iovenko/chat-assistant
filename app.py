@@ -1,9 +1,9 @@
 import gradio as gr
 
-def greet(name):
-    return f"Hello, {name}!"
+def reply(message, history):
+    # simple echo-bot starter
+    return f"you said: {message}"
 
-demo = gr.Interface(fn=greet, inputs="text", outputs="text", title="Hello Space")
-
+demo = gr.ChatInterface(fn=reply, title="My Chat Assistant")
 if __name__ == "__main__":
     demo.launch()
