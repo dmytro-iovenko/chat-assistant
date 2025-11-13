@@ -4,14 +4,11 @@ from transformers import pipeline
 # ---------------------------
 # 1. Load the LLM pipeline on CPU
 # ---------------------------
-# "text-generation" is the task; device=-1 forces CPU usage
 llm_pipeline = pipeline("text-generation", model="microsoft/phi-2", device=-1)
 
 # ---------------------------
 # 2. Define chat_api(messages)
 # ---------------------------
-# messages: list of dicts like [{"role": "system", "content": "..."},
-#                               {"role": "user", "content": "..."}, ...]
 def chat_api(messages):
     # Concatenate messages into a single prompt
     prompt = ""
@@ -43,13 +40,44 @@ def chat_api(messages):
     }
 
 # ---------------------------
-# 3. Gradio UI
+# 3. Define a Gradio chat function for multi-turn conversation
 # ---------------------------
-def gradio_chat(user_input, chat_history=[]):
-    messages = [{"role": "user", "content": user_input}]
+def gradio_chat(user_input, chat_history, system_prompt="You are a helpful assistant."):
+    """
+    user_input: str, text typed by the user
+    chat_history: list of tuples [(user, assistant), ...] for Gradio display
+    system_prompt: str, optional system message
+    """
+    # Build message list for API
+    messages = [{"role": "system", "content": system_prompt}]
+    for u, a in chat_history:
+        messages.append({"role": "user", "content": u})
+        messages.append({"role": "assistant", "content": a})
+    
+    # Append current user input
+    messages.append({"role": "user", "content": user_input})
+    
+    # Get AI response
     result = chat_api(messages)
     reply = result["choices"][0]["message"]["content"]
+    
+    # Update chat history
     chat_history.append((user_input, reply))
+    
     return chat_history, chat_history
 
-demo = gr
+# ---------------------------
+# 4. Gradio UI
+# ---------------------------
+with gr.Blocks() as demo:
+    gr.Markdown("## Multi-turn Chat with `microsoft/phi-2` (CPU)")
+
+    chatbot = gr.Chatbot()
+    msg = gr.Textbox(label="Your message")
+    clear = gr.Button("Clear Chat")
+
+    # Event handling
+    msg.submit(gradio_chat, inputs=[msg, chatbot], outputs=[chatbot, chatbot])
+    clear.click(lambda: [], None, chatbot)
+
+demo.launch()
