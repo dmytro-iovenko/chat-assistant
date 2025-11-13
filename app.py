@@ -40,16 +40,21 @@ def chat_api(messages):
     }
 
 # ---------------------------
-# 3. Define a Gradio chat function for multi-turn conversation
+# 3. Define Gradio chat function for multi-turn conversation
 # ---------------------------
-def gradio_chat(user_input, chat_history, system_prompt="You are a helpful assistant."):
+SYSTEM_PROMPT = (
+    "You are a helpful and patient math tutor. "
+    "Explain math problems step by step in simple language, "
+    "and guide the user to understand concepts rather than just giving answers."
+)
+
+def gradio_chat(user_input, chat_history):
     """
     user_input: str, text typed by the user
     chat_history: list of tuples [(user, assistant), ...] for Gradio display
-    system_prompt: str, optional system message
     """
     # Build message list for API
-    messages = [{"role": "system", "content": system_prompt}]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for u, a in chat_history:
         messages.append({"role": "user", "content": u})
         messages.append({"role": "assistant", "content": a})
@@ -70,10 +75,10 @@ def gradio_chat(user_input, chat_history, system_prompt="You are a helpful assis
 # 4. Gradio UI
 # ---------------------------
 with gr.Blocks() as demo:
-    gr.Markdown("## Multi-turn Chat with `microsoft/phi-2` (CPU)")
+    gr.Markdown("## Math Tutor Chat with `microsoft/phi-2` (CPU)")
 
     chatbot = gr.Chatbot()
-    msg = gr.Textbox(label="Your message")
+    msg = gr.Textbox(label="Your question", placeholder="Ask a math question...")
     clear = gr.Button("Clear Chat")
 
     # Event handling
